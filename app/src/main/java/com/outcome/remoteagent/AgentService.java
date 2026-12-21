@@ -30,7 +30,10 @@ public class AgentService extends Service {
     private final Config cfg = new Config();
     private EspOverlay overlay;
     private volatile boolean running = false;
+    private volatile String key;
+    private volatile String lastStatus = "iniciando";
     private ScheduledExecutorService loop;
+    private OkHttpClient http;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -39,15 +42,24 @@ public class AgentService extends Service {
         overlay = new EspOverlay(this);
         if (Settings.canDrawOverlays(this)) overlay.attach();
         startForegroundNotify();
+        http = new OkHttpClient.Builder()
+                .pingInterval(15, TimeUnit.SECONDS)
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .build();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        String key = intent != null ? intent.getStringExtra("key") : null;
-        if (key == null || key.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
-        connect(key);
+        String k = intent != null ? intent.getStringExtra("key") : null;
+        if (k == null || k.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
+        key = k;
         running = true;
-        loop = Executors.newSingleThreadScheduledExecutor();
-        loop.scheduleAtFixedRate(this::tick, 0, 60, TimeUnit.MILLISECONDS);
+        connect();
+
+        if (loop == null || loop.isShutdown()) {
+            loop = Executors.newSingleThreadScheduledExecutor();
+            loop.scheduleAtFixedRate(this::tick, 0, 60, TimeUnit.MILLISECONDS);
+        }
         return START_STICKY;
     }
 
@@ -67,12 +79,24 @@ public class AgentService extends Service {
         startForeground(1, n);
     }
 
-    private void connect(String key) {
-        OkHttpClient client = new OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).build();
-        Request req = new Request.Builder()
-                .url(WS_BASE + "?role=device&key=" + key)
-                .build();
-        ws = client.newWebSocket(req, new WebSocketListener() {
+    private void connect() {
+        if (ws != null) { try { ws.cancel(); } catch (Exception ignored) {} }
+        String url = WS_BASE + "?role=device&key=" + key;
+        Log.d(TAG, "conectando: " + url);
+        Request req = new Request.Builder().url(url).build();
+        ws = http.newWebSocket(req, new WebSocketListener() {
+            @Override public void onOpen(WebSocket w, Response r) {
+                Log.d(TAG, "ws aberto");
+                lastStatus = "conectado";
+                try {
+                    w.send(new JSONObject()
+                            .put("type", "status")
+                            .put("device", Build.MODEL)
+                            .put("android", Build.VERSION.SDK_INT)
+                            .toString());
+                } catch (Exception ignored) {}
+            }
+
             @Override public void onMessage(WebSocket w, String text) {
                 try {
                     JSONObject j = new JSONObject(text);
@@ -91,19 +115,29 @@ public class AgentService extends Service {
                     }
                 } catch (Exception e) { Log.e(TAG, "ws-msg", e); }
             }
-            @Override public void onOpen(WebSocket w, Response r) {
-                try {
-                    w.send(new JSONObject()
-                            .put("type", "status")
-                            .put("device", Build.MODEL)
-                            .put("android", Build.VERSION.SDK_INT)
-                            .toString());
-                } catch (Exception ignored) {}
-            }
+
             @Override public void onFailure(WebSocket w, Throwable t, Response r) {
-                Log.e(TAG, "ws-fail", t);
+                Log.e(TAG, "ws-falhou", t);
+                lastStatus = "falhou";
+                scheduleReconnect();
+            }
+
+            @Override public void onClosed(WebSocket w, int code, String reason) {
+                Log.d(TAG, "ws fechado " + code);
+                lastStatus = "fechado";
+                if (running) scheduleReconnect();
             }
         });
+    }
+
+    private void scheduleReconnect() {
+        if (!running) return;
+        try {
+            new Thread(() -> {
+                try { Thread.sleep(5000); } catch (InterruptedException ignored) {}
+                if (running) connect();
+            }).start();
+        } catch (Exception ignored) {}
     }
 
     private void tick() {

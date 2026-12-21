@@ -1,6 +1,6 @@
 package com.outcome.remoteagent;
 
-import rikka.shizuku.Shell;
+import rikka.shizuku.Shizuku;
 import java.util.concurrent.TimeUnit;
 
 public final class ShizukuInput {
@@ -8,7 +8,7 @@ public final class ShizukuInput {
 
     private static void run(String... cmd) {
         try {
-            Process p = Shell.newProcess(cmd, null, null);
+            Process p = Shizuku.newProcess(cmd, null, null);
             p.waitFor(500, TimeUnit.MILLISECONDS);
         } catch (Exception ignored) {}
     }

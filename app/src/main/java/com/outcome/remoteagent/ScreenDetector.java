@@ -5,7 +5,7 @@ import android.graphics.BitmapFactory;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
-import rikka.shizuku.Shizuku;
+import rikka.shizuku.Shell;
 
 public final class ScreenDetector {
 
@@ -18,7 +18,7 @@ public final class ScreenDetector {
 
     public static Bitmap capture() {
         try {
-            Process p = Shizuku.newProcess(new String[]{"screencap", "-p"}, null, null);
+            Process p = Shell.newProcess(new String[]{"screencap", "-p"}, null, null);
             InputStream in = p.getInputStream();
             Bitmap bmp = BitmapFactory.decodeStream(in);
             p.waitFor();

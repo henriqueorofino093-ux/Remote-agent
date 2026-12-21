@@ -10,13 +10,16 @@ import android.provider.Settings;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
 
     private static final int REQ_SHIZUKU = 100;
+    private static final int REQ_NOTIF = 101;
     private EditText keyEt;
+    private TextView statusTv;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -24,6 +27,10 @@ public class MainActivity extends Activity {
         LinearLayout ll = new LinearLayout(this);
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setPadding(48, 48, 48, 48);
+
+        statusTv = new TextView(this);
+        statusTv.setText("passo 1: permissao Shizuku\npasso 2: overlay\npasso 3: iniciar");
+        ll.addView(statusTv);
 
         keyEt = new EditText(this);
         keyEt.setHint("key (mesma do site)");
@@ -49,6 +56,15 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:" + getPackageName())));
             } else toast("Overlay ja liberado");
+        });
+
+        Button notBtn = new Button(this);
+        notBtn.setText("2.5) Permitir notificacao");
+        ll.addView(notBtn);
+        notBtn.setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+            } else toast("nao precisa (Android < 13)");
         });
 
         Button stBtn = new Button(this);
